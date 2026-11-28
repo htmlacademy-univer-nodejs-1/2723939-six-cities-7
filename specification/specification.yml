@@ -726,9 +726,14 @@ components:
         - https://example.com/images/apartment-6.jpg
     OfferRating:
       type: number
-      minimum: 1
+      minimum: 0
       maximum: 5
       multipleOf: 0.1
+      readOnly: true
+      description: |
+        Среднее всех оценок в комментариях, автоматически пересчитывается
+        после добавления комментария и округляется до одного знака после запятой.
+        До первой оценки равно 0; при наличии оценок находится в диапазоне от 1 до 5.
       example: 4.8
     Bedrooms:
       type: integer
@@ -751,7 +756,7 @@ components:
       additionalProperties: false
       description: |
         Редактируемые поля предложения. Служебные и вычисляемые поля
-        id, author, authorId, commentsCount, isFavorite не принимаются.
+        id, author, authorId, rating, commentsCount, isFavorite не принимаются.
       properties:
         title:
           $ref: '#/components/schemas/OfferTitle'
@@ -768,8 +773,6 @@ components:
         isPremium:
           type: boolean
           example: true
-        rating:
-          $ref: '#/components/schemas/OfferRating'
         type:
           $ref: '#/components/schemas/HousingType'
         bedrooms:
@@ -794,7 +797,6 @@ components:
             - previewImage
             - images
             - isPremium
-            - rating
             - type
             - bedrooms
             - maxAdults
@@ -849,7 +851,7 @@ components:
           type: integer
           minimum: 0
           readOnly: true
-          description: Общее количество комментариев, включая не попавшие в последние 50.
+          description: Автоматически рассчитываемое общее количество комментариев, включая не попавшие в последние 50.
           example: 12
     OfferDetails:
       allOf:

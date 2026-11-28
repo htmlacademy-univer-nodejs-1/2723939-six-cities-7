@@ -17,7 +17,7 @@
     "test:db": "npm run build && node --test tests/database.test.mjs",
     "test": "npm run build && node --test tests/cli.test.mjs tests/infrastructure.test.mjs",
     "build": "npm run clean && npm run compile",
-    "lint": "eslint src/ --ext .ts",
+    "lint": "eslint src/ --ext .ts --max-warnings 0",
     "compile": "tsc -p tsconfig.json",
     "clean": "rimraf dist",
     "ts": "ts-node",

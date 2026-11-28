@@ -9,6 +9,7 @@ import {DatabaseClient} from '../../shared/libs/database/database-client.interfa
 import {Logger} from '../../shared/libs/logger/logger.interface.js';
 import {UserService} from '../../shared/modules/user/user-service.interface.js';
 import {OfferService} from '../../shared/modules/offer/offer-service.interface.js';
+import {pickOfferFields} from '../../shared/modules/offer/offer.mapper.js';
 import {Component} from '../../shared/types/component.enum.js';
 
 @injectable()
@@ -65,9 +66,10 @@ export class ImportCommand implements Command {
   }
 
   private async saveOffer(data: ImportedOffer): Promise<void> {
-    const {author, ...offer} = data;
+    const {author} = data;
     const user = await this.users.findByEmail(author.email)
       ?? await this.users.create({...author, password: randomBytes(9).toString('base64url')});
-    await this.offers.create({...offer, authorId: user.id, commentsCount: 0});
+    const offer = {...data, authorId: user.id};
+    await this.offers.create({...pickOfferFields(offer), authorId: user.id});
   }
 }

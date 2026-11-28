@@ -7,6 +7,9 @@ import {DefaultUserService} from '../../modules/user/default-user.service.js';
 import {OfferEntity, offerSchema} from '../../modules/offer/offer.entity.js';
 import {OfferService} from '../../modules/offer/offer-service.interface.js';
 import {DefaultOfferService} from '../../modules/offer/default-offer.service.js';
+import {CommentEntity, commentSchema} from '../../modules/comment/comment.entity.js';
+import {CommentService} from '../../modules/comment/comment-service.interface.js';
+import {DefaultCommentService} from '../../modules/comment/default-comment.service.js';
 import {DatabaseClient} from './database-client.interface.js';
 import {MongoDatabaseClient} from './mongo.database-client.js';
 
@@ -20,5 +23,9 @@ export function registerDatabase(container: Container): void {
     context.container.get<Connection>(Component.Connection).model<OfferEntity>('Offer', offerSchema)
   ).inSingletonScope();
   container.bind<UserService>(Component.UserService).to(DefaultUserService).inSingletonScope();
+  container.bind<Model<CommentEntity>>(Component.CommentModel).toDynamicValue((context) =>
+    context.container.get<Connection>(Component.Connection).model<CommentEntity>('Comment', commentSchema)
+  ).inSingletonScope();
+  container.bind<CommentService>(Component.CommentService).to(DefaultCommentService).inSingletonScope();
   container.bind<OfferService>(Component.OfferService).to(DefaultOfferService).inSingletonScope();
 }
