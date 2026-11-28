@@ -11,5 +11,11 @@ export enum Component {
   OfferService = 'OfferService',
   CommentModel = 'CommentModel',
   CommentService = 'CommentService',
+  SessionModel = 'SessionModel',
+  SessionService = 'SessionService',
+  AuthController = 'AuthController',
+  UserController = 'UserController',
+  OfferController = 'OfferController',
+  FavoriteController = 'FavoriteController',
   ImportCommand = 'ImportCommand'
 }

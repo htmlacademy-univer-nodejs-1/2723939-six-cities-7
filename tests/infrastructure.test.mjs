@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
+import {createServer} from 'node:net';
+import {once} from 'node:events';
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -11,6 +13,7 @@ import {Component} from '../dist/shared/types/component.enum.js';
 
 const exec = promisify(execFile);
 const entrypoint = fileURLToPath(new URL('../dist/main.rest.js', import.meta.url));
+const containerUrl = new URL('../dist/rest/rest.container.js', import.meta.url).href;
 const validEnv = {PORT: '4310', DB_HOST: '127.0.0.1', SALT: 'test-secret-do-not-log'};
 
 async function createFixture(t, content) {
@@ -22,31 +25,40 @@ async function createFixture(t, content) {
   return directory;
 }
 
-function run(directory, variables = {}, args = []) {
+function run(directory, variables = {}, args = [], withDatabaseStub = false) {
   const env = {...process.env};
   for (const key of Object.keys(validEnv)) {
     delete env[key];
   }
-  return exec(process.execPath, [entrypoint, ...args], {cwd: directory, env: {...env, ...variables}});
+  const script = `
+    const {createRestContainer} = await import(${JSON.stringify(containerUrl)});
+    const container = createRestContainer(process.argv.includes('--pretty'));
+    container.rebind('DatabaseClient').toConstantValue({connect: async () => {}, disconnect: async () => {}});
+    const application = container.get('Application');
+    await application.init();
+    await application.stop();
+  `;
+  const command = withDatabaseStub ? ['--input-type=module', '-e', script, '--'] : [entrypoint];
+  return exec(process.execPath, [...command, ...args], {cwd: directory, env: {...env, ...variables}});
 }
 
 test('application loads .env, logs its port as JSON and keeps secrets out of logs', async (t) => {
   const directory = await createFixture(t, Object.entries(validEnv).map(([key, value]) => `${key}=${value}`).join('\n'));
-  const {stdout, stderr} = await run(directory);
+  const {stdout, stderr} = await run(directory, {}, [], true);
   const log = JSON.parse(stdout.trim());
   assert.equal(log.level, 30);
   assert.match(log.msg, /Application initialized\. Port: 4310\./);
   assert.equal(stderr, '');
   assert.ok(!stdout.includes(validEnv.SALT));
   assert.ok(!stdout.includes(validEnv.DB_HOST));
-  const overridden = await run(directory, {PORT: '4311'});
+  const overridden = await run(directory, {PORT: '4311'}, [], true);
   assert.match(JSON.parse(overridden.stdout).msg, /Port: 4311/);
 });
 
 test('environment variables work without .env and accept IPv4 and IPv6', async (t) => {
   const directory = await createFixture(t);
   for (const DB_HOST of ['127.0.0.1', '::1']) {
-    const {stdout} = await run(directory, {...validEnv, DB_HOST});
+    const {stdout} = await run(directory, {...validEnv, DB_HOST}, [], true);
     assert.equal(JSON.parse(stdout).level, 30);
   }
 });
@@ -83,7 +95,7 @@ test('invalid ports, database addresses and blank salt are rejected', async (t) 
 
 test('pretty logs work and preserve the failure exit code', async (t) => {
   const directory = await createFixture(t);
-  const {stdout} = await run(directory, validEnv, ['--pretty']);
+  const {stdout} = await run(directory, validEnv, ['--pretty'], true);
   assert.match(stdout, /INFO/);
   assert.match(stdout, /Application initialized\. Port: 4310\./);
   await assert.rejects(run(directory, {}, ['--pretty']), (error) => {
@@ -93,17 +105,39 @@ test('pretty logs work and preserve the failure exit code', async (t) => {
   });
 });
 
-test('container injects replaceable dependencies and shares singleton instances', () => {
+function applicationFixture(port) {
   const container = createRestContainer();
   const messages = [];
+  const connections = [];
   container.rebind(Component.Logger).toConstantValue({info: (message) => messages.push(message)});
-  container.rebind(Component.Config).toConstantValue({get: (key) => {
-    assert.equal(key, 'PORT');
-    return 4312;
-  }});
-  const application = container.get(Component.Application);
+  const config = {PORT: port, DB_HOST: '::1', DB_PORT: 27018, DB_NAME: 'test'};
+  container.rebind(Component.Config).toConstantValue({get: (key) => config[key]});
+  container.rebind(Component.DatabaseClient).toConstantValue({
+    connect: async (uri) => connections.push(uri),
+    disconnect: async () => connections.push('disconnected')
+  });
+  return {container, application: container.get(Component.Application), connections, messages};
+}
+
+test('container injects replaceable dependencies and shares singleton instances', async () => {
+  const {container, application, connections, messages} = applicationFixture(0);
   assert.equal(container.get(Component.Application), application);
   assert.equal(container.get(Component.Logger), container.get(Component.Logger));
-  application.init();
-  assert.deepEqual(messages, ['Application initialized. Port: 4312.']);
+  const server = await application.init();
+  try {
+    assert.deepEqual(connections, ['mongodb://[::1]:27018/test']);
+    assert.deepEqual(messages, [`Application initialized. Port: ${server.address().port}.`]);
+  } finally {
+    await application.stop();
+  }
+});
+
+test('an occupied HTTP port rejects startup and closes the database connection', async (t) => {
+  const occupied = createServer().listen(0);
+  t.after(() => occupied.close());
+  await once(occupied, 'listening');
+  const {application, connections, messages} = applicationFixture(occupied.address().port);
+  await assert.rejects(application.init(), {code: 'EADDRINUSE'});
+  assert.deepEqual(connections, ['mongodb://[::1]:27018/test', 'disconnected']);
+  assert.deepEqual(messages, []);
 });
