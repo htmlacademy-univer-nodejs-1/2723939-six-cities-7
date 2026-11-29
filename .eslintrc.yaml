@@ -11,3 +11,9 @@ plugins:
 extends:
   - "plugin:@typescript-eslint/recommended"
   - "htmlacademy/node"
+rules:
+  max-lines-per-function:
+    - error
+    - max: 60
+      skipBlankLines: true
+      skipComments: true

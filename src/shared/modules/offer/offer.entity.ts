@@ -1,8 +1,9 @@
 import {HydratedDocument, Schema, Types} from 'mongoose';
 import {Offer} from '../../../types/offer.type.js';
 
-export type OfferEntity = Omit<Offer, 'authorId'> & {
+export type OfferEntity = Omit<Offer, 'authorId' | 'isFavorite'> & {
   authorId: Types.ObjectId;
+  ratingSum: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -19,8 +20,8 @@ export const offerSchema = new Schema<OfferEntity>({
   previewImage: {type: String, required: true},
   images: {type: [String], required: true},
   isPremium: {type: Boolean, required: true},
-  isFavorite: {type: Boolean, required: true},
-  rating: {type: Number, required: true},
+  rating: {type: Number, default: 0},
+  ratingSum: {type: Number, default: 0, select: false},
   type: {type: String, required: true},
   bedrooms: {type: Number, required: true},
   maxAdults: {type: Number, required: true},
@@ -30,3 +31,6 @@ export const offerSchema = new Schema<OfferEntity>({
   commentsCount: {type: Number, default: 0},
   location: {type: coordinates, required: true}
 }, {collection: 'offers', timestamps: true});
+
+offerSchema.index({publicationDate: -1, _id: -1});
+offerSchema.index({'city.name': 1, isPremium: 1, publicationDate: -1, _id: -1});
