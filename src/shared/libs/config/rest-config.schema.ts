@@ -27,6 +27,18 @@ export const restConfigSchema: convict.Schema<RestConfig> = {
     env: 'DB_HOST',
     sensitive: true
   },
+  DB_PORT: {
+    doc: 'MongoDB server port.',
+    format: 'required-port',
+    default: 27017,
+    env: 'DB_PORT'
+  },
+  DB_NAME: {
+    doc: 'MongoDB database name.',
+    format: String,
+    default: 'six_cities',
+    env: 'DB_NAME'
+  },
   SALT: {
     doc: 'Secret salt for hashing passwords.',
     format: (value: unknown) => {
