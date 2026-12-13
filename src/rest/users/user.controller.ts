@@ -12,9 +12,9 @@ import {deleteAvatar, parseAvatar, requireMultipart, saveAvatar} from './avatar-
 import {RegisterRequestDto} from '../http/request-dtos.js';
 import {ValidateMiddleware} from '../http/validate.middleware.js';
 import {Config} from '../../shared/libs/config/config.interface.js';
-import {ObjectIdMiddleware} from '../http/object-id.middleware.js';
-import {DocumentExistsMiddleware} from '../http/document-exists.middleware.js';
 import {UploadAvatarMiddleware} from './upload-avatar.middleware.js';
+import {SessionService} from '../auth/session.service.js';
+import {AuthMiddleware} from '../auth/auth.middleware.js';
 
 type RegisterUserDto = Omit<CreateUserDto, 'avatar'>;
 
@@ -22,21 +22,26 @@ type RegisterUserDto = Omit<CreateUserDto, 'avatar'>;
 export class UserController extends Controller {
   constructor(
     @inject(Component.UserService) private readonly users: UserService,
-    @inject(Component.Config) private readonly config: Config
+    @inject(Component.Config) private readonly config: Config,
+    @inject(Component.SessionService) sessions: SessionService
   ) {
     super('/users');
     this.register({
       method: 'post', path: '/', handler: this.create,
-      middleware: [requireMultipart, parseAvatar, new ValidateMiddleware(RegisterRequestDto)]
+      middleware: [new AuthMiddleware(sessions, false), requireMultipart, parseAvatar,
+        new ValidateMiddleware(RegisterRequestDto)]
     });
     this.register({
-      method: 'post', path: '/:userId/avatar', handler: this.updateAvatar,
-      middleware: [new ObjectIdMiddleware('userId'), requireMultipart, parseAvatar,
-        new UploadAvatarMiddleware(this.config), new DocumentExistsMiddleware(this.users, 'userId', 'User')]
+      method: 'post', path: '/avatar', handler: this.updateAvatar,
+      middleware: [new AuthMiddleware(sessions), requireMultipart, parseAvatar,
+        new UploadAvatarMiddleware(this.config)]
     });
   }
 
   private async create(request: Request, response: Response): Promise<void> {
+    if (response.locals.user) {
+      throw new HttpError(StatusCodes.FORBIDDEN, 'Registration is only available to anonymous clients.');
+    }
     const data: RegisterUserDto = request.body;
     if (typeof data.password !== 'string') {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Password is required.');
@@ -59,7 +64,7 @@ export class UserController extends Controller {
 
   private async updateAvatar(request: Request, response: Response): Promise<void> {
     const avatar = response.locals.uploadedAvatar as string;
-    const user = await this.users.updateAvatar(request.params.userId, avatar);
+    const user = await this.users.updateAvatar(response.locals.user.id, avatar);
     if (!user) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'User not found.');
     }

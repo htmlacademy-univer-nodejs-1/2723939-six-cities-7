@@ -1,8 +1,9 @@
 @baseUrl = http://localhost:3000
-@userId = 000000000000000000000000
+@token = replace-with-session-token
 
 ### Загрузка аватара существующего пользователя
-POST {{baseUrl}}/users/{{userId}}/avatar
+POST {{baseUrl}}/users/avatar
+Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=avatar-boundary
 
 --avatar-boundary

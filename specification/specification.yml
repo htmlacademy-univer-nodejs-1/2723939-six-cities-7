@@ -94,18 +94,13 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalServerError'
-  /users/{userId}/avatar:
+  /users/avatar:
     post:
       tags: [Users]
       operationId: uploadUserAvatar
       summary: Загрузить аватар пользователя
-      security: []
-      parameters:
-        - name: userId
-          in: path
-          required: true
-          schema:
-            $ref: '#/components/schemas/ObjectId'
+      security:
+        - SessionToken: []
       requestBody:
         required: true
         content:
