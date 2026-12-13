@@ -2,6 +2,7 @@ import {Request, RequestHandler, Response, Router} from 'express';
 import asyncHandler from 'express-async-handler';
 import {StatusCodes} from 'http-status-codes';
 import {injectable, unmanaged} from 'inversify';
+import {Middleware} from './middleware.interface.js';
 
 type HttpMethod = 'get' | 'post' | 'patch' | 'put' | 'delete';
 
@@ -9,7 +10,7 @@ export interface Route {
   method: HttpMethod;
   path: string;
   handler: (request: Request, response: Response) => Promise<void>;
-  middleware?: RequestHandler[];
+  middleware?: (Middleware | RequestHandler)[];
 }
 
 export interface HttpController {
@@ -19,12 +20,14 @@ export interface HttpController {
 
 @injectable()
 export abstract class Controller implements HttpController {
-  public readonly router = Router();
+  public readonly router = Router({mergeParams: true});
 
   constructor(@unmanaged() public readonly path: string) {}
 
   protected register({method, path, handler, middleware = []}: Route): void {
-    this.router[method](path, ...middleware, asyncHandler(handler.bind(this)));
+    const handlers = middleware.map((item) =>
+      typeof item === 'function' ? item : asyncHandler(item.execute.bind(item)));
+    this.router[method](path, ...handlers, asyncHandler(handler.bind(this)));
   }
 
   protected ok(response: Response, data: unknown): void {

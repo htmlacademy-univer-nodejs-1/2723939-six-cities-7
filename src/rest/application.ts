@@ -26,7 +26,8 @@ export class Application {
     @inject(Component.AuthController) private readonly auth: HttpController,
     @inject(Component.UserController) private readonly users: HttpController,
     @inject(Component.OfferController) private readonly offers: HttpController,
-    @inject(Component.FavoriteController) private readonly favorites: HttpController
+    @inject(Component.FavoriteController) private readonly favorites: HttpController,
+    @inject(Component.CommentController) private readonly comments: HttpController
   ) {}
 
   public async init(): Promise<Server> {
@@ -71,7 +72,7 @@ export class Application {
   }
 
   private registerControllers(): void {
-    for (const controller of [this.auth, this.users, this.offers, this.favorites]) {
+    for (const controller of [this.auth, this.users, this.comments, this.offers, this.favorites]) {
       this.app.use(controller.path, controller.router);
     }
     this.app.use((_request, _response, next) =>

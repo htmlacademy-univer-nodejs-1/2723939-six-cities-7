@@ -11,6 +11,7 @@ export enum Component {
   OfferService = 'OfferService',
   CommentModel = 'CommentModel',
   CommentService = 'CommentService',
+  CommentController = 'CommentController',
   SessionModel = 'SessionModel',
   SessionService = 'SessionService',
   AuthController = 'AuthController',

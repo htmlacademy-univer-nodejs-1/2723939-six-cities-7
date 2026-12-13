@@ -12,6 +12,7 @@ import {SessionService} from './auth/session.service.js';
 import {FavoriteController} from './offers/favorite.controller.js';
 import {OfferController} from './offers/offer.controller.js';
 import {UserController} from './users/user.controller.js';
+import {CommentController} from './comments/comment.controller.js';
 
 export function createRestContainer(prettyLogs = false): Container {
   const container = createContainer(prettyLogs);
@@ -22,6 +23,7 @@ export function createRestContainer(prettyLogs = false): Container {
   container.bind(Component.SessionService).to(SessionService).inSingletonScope();
   container.bind(Component.AuthController).to(AuthController).inSingletonScope();
   container.bind(Component.UserController).to(UserController).inSingletonScope();
+  container.bind(Component.CommentController).to(CommentController).inSingletonScope();
   container.bind(Component.OfferController).to(OfferController).inSingletonScope();
   container.bind(Component.FavoriteController).to(FavoriteController).inSingletonScope();
   container.bind<Application>(Component.Application).to(Application).inSingletonScope();

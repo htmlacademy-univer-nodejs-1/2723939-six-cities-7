@@ -4,6 +4,7 @@ import {OfferDetails, OfferSummary} from '../../shared/modules/offer/offer-view.
 import {UserView} from '../../shared/modules/user/user-view.type.js';
 import {City, HousingType, Location} from '../../types/offer.type.js';
 import {UserType} from '../../types/user.type.js';
+import {CommentView} from '../../shared/modules/comment/comment-view.type.js';
 
 export class UserResponse {
   @Expose() id!: string;
@@ -41,6 +42,16 @@ export class OfferDetailsResponse extends OfferResponse {
 }
 
 const responseOptions = {excludeExtraneousValues: true};
+
+export function commentResponse(request: Request, comment: CommentView): object {
+  return {
+    id: comment.id,
+    text: comment.text,
+    rating: comment.rating,
+    publicationDate: comment.publicationDate,
+    author: userResponse(request, comment.author)
+  };
+}
 
 function staticUrl(request: Request, value: string): string {
   if (/^https?:\/\//i.test(value)) {

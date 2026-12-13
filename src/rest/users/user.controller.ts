@@ -5,34 +5,28 @@ import {CreateUserDto} from '../../shared/modules/user/dto/create-user.dto.js';
 import {UserService} from '../../shared/modules/user/user-service.interface.js';
 import {UserView} from '../../shared/modules/user/user-view.type.js';
 import {Component} from '../../shared/types/component.enum.js';
-import {RequestAuth} from '../auth/request-auth.js';
-import {SessionService} from '../auth/session.service.js';
 import {Controller} from '../http/controller.js';
 import {HttpError} from '../http/http-error.js';
 import {userResponse} from '../http/response-objects.js';
 import {deleteAvatar, parseAvatar, requireMultipart, saveAvatar} from './avatar-storage.js';
+import {RegisterRequestDto} from '../http/request-dtos.js';
+import {ValidateMiddleware} from '../http/validate.middleware.js';
 
 type RegisterUserDto = Omit<CreateUserDto, 'avatar'>;
 
 @injectable()
 export class UserController extends Controller {
-  private readonly auth: RequestAuth;
-
   constructor(
-    @inject(Component.UserService) private readonly users: UserService,
-    @inject(Component.SessionService) sessions: SessionService
+    @inject(Component.UserService) private readonly users: UserService
   ) {
     super('/users');
-    this.auth = new RequestAuth(sessions);
     this.register({
-      method: 'post', path: '/', handler: this.create, middleware: [requireMultipart, parseAvatar]
+      method: 'post', path: '/', handler: this.create,
+      middleware: [requireMultipart, parseAvatar, new ValidateMiddleware(RegisterRequestDto)]
     });
   }
 
   private async create(request: Request, response: Response): Promise<void> {
-    if (await this.auth.optional(request)) {
-      throw new HttpError(StatusCodes.FORBIDDEN, 'Registration is only available to anonymous clients.');
-    }
     const data: RegisterUserDto = request.body;
     if (typeof data.password !== 'string') {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Password is required.');
