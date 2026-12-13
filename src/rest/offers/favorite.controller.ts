@@ -8,6 +8,7 @@ import {requestUser} from '../http/request-user.js';
 import {Controller} from '../http/controller.js';
 import {HttpError} from '../http/http-error.js';
 import {ObjectIdMiddleware} from '../http/object-id.middleware.js';
+import {DocumentExistsMiddleware} from '../http/document-exists.middleware.js';
 import {offerResponse} from '../http/response-objects.js';
 import {offerId} from './offer-id.js';
 
@@ -20,8 +21,9 @@ export class FavoriteController extends Controller {
     super('/favorites');
     this.register({method: 'get', path: '/', handler: this.index});
     const objectId = new ObjectIdMiddleware('offerId');
-    this.register({method: 'put', path: '/:offerId', handler: this.add, middleware: [objectId]});
-    this.register({method: 'delete', path: '/:offerId', handler: this.delete, middleware: [objectId]});
+    const exists = new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer');
+    this.register({method: 'put', path: '/:offerId', handler: this.add, middleware: [objectId, exists]});
+    this.register({method: 'delete', path: '/:offerId', handler: this.delete, middleware: [objectId, exists]});
   }
 
   private async index(request: Request, response: Response): Promise<void> {

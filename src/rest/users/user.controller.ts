@@ -11,18 +11,28 @@ import {userResponse} from '../http/response-objects.js';
 import {deleteAvatar, parseAvatar, requireMultipart, saveAvatar} from './avatar-storage.js';
 import {RegisterRequestDto} from '../http/request-dtos.js';
 import {ValidateMiddleware} from '../http/validate.middleware.js';
+import {Config} from '../../shared/libs/config/config.interface.js';
+import {ObjectIdMiddleware} from '../http/object-id.middleware.js';
+import {DocumentExistsMiddleware} from '../http/document-exists.middleware.js';
+import {UploadAvatarMiddleware} from './upload-avatar.middleware.js';
 
 type RegisterUserDto = Omit<CreateUserDto, 'avatar'>;
 
 @injectable()
 export class UserController extends Controller {
   constructor(
-    @inject(Component.UserService) private readonly users: UserService
+    @inject(Component.UserService) private readonly users: UserService,
+    @inject(Component.Config) private readonly config: Config
   ) {
     super('/users');
     this.register({
       method: 'post', path: '/', handler: this.create,
       middleware: [requireMultipart, parseAvatar, new ValidateMiddleware(RegisterRequestDto)]
+    });
+    this.register({
+      method: 'post', path: '/:userId/avatar', handler: this.updateAvatar,
+      middleware: [new ObjectIdMiddleware('userId'), requireMultipart, parseAvatar,
+        new UploadAvatarMiddleware(this.config), new DocumentExistsMiddleware(this.users, 'userId', 'User')]
     });
   }
 
@@ -31,7 +41,7 @@ export class UserController extends Controller {
     if (typeof data.password !== 'string') {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Password is required.');
     }
-    const avatar = request.file && await saveAvatar(request.file);
+    const avatar = request.file && await saveAvatar(request.file, this.config.get('UPLOAD_DIRECTORY'));
     const user = await this.saveUser({...data, avatar});
     this.created(response, userResponse(request, user));
   }
@@ -41,9 +51,18 @@ export class UserController extends Controller {
       return await this.users.create(data);
     } catch (error) {
       if (data.avatar) {
-        await deleteAvatar(data.avatar);
+        await deleteAvatar(data.avatar, this.config.get('UPLOAD_DIRECTORY'));
       }
       throw error;
     }
+  }
+
+  private async updateAvatar(request: Request, response: Response): Promise<void> {
+    const avatar = response.locals.uploadedAvatar as string;
+    const user = await this.users.updateAvatar(request.params.userId, avatar);
+    if (!user) {
+      throw new HttpError(StatusCodes.NOT_FOUND, 'User not found.');
+    }
+    this.ok(response, userResponse(request, user));
   }
 }

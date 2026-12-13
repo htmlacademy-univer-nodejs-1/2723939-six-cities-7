@@ -22,7 +22,7 @@ async function fixture(t, setup = () => {}) {
     connect: () => database.connect(address.href),
     disconnect: () => database.disconnect()
   });
-  const config = {PORT: 0, DB_HOST: '127.0.0.1', DB_PORT: 27017, DB_NAME: name};
+  const config = {PORT: 0, DB_HOST: '127.0.0.1', DB_PORT: 27017, DB_NAME: name, UPLOAD_DIRECTORY: 'uploads'};
   container.rebind(Component.Config).toConstantValue({get: (key) => config[key]});
   setup(container);
   const application = container.get(Component.Application);
@@ -212,4 +212,20 @@ test('malformed JSON and rejected async handlers reach the exception filter', as
   assert.deepEqual(await expectJson(malformed, 400), {message: 'Invalid JSON.'});
   assert.deepEqual(await expectJson(await call('/offers'), 500), {message: 'Internal server error.'});
   assert.strictEqual(errors[0].error, internal);
+});
+
+test('avatar upload updates the user and serves the saved file', async (t) => {
+  const {call} = await fixture(t);
+  const user = await expectJson(await register(call, 'avatar-test@example.com'), 201);
+  const body = new FormData();
+  body.set('avatar', new Blob([png], {type: 'image/png'}), 'avatar.png');
+  const result = await expectJson(await call(`/users/${user.id}/avatar`, {method: 'POST', body}), 200);
+  t.after(() => rm(join('uploads', 'avatars', basename(new URL(result.avatar).pathname)), {force: true}));
+  assert.equal(result.id, user.id);
+  const image = await fetch(result.avatar);
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+  assert.equal((await call('/users/invalid/avatar', {method: 'POST'})).status, 400);
+  const missing = new FormData();
+  missing.set('avatar', new Blob([png], {type: 'image/png'}), 'avatar.png');
+  assert.equal((await call('/users/000000000000000000000001/avatar', {method: 'POST', body: missing})).status, 404);
 });

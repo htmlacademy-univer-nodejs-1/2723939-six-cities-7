@@ -1,14 +1,15 @@
-import {randomUUID} from 'node:crypto';
 import {mkdir, rm, writeFile} from 'node:fs/promises';
 import {extname, join, resolve} from 'node:path';
 import {RequestHandler} from 'express';
 import {StatusCodes} from 'http-status-codes';
 import multer from 'multer';
+import {extension} from 'mime-types';
+import {nanoid} from 'nanoid';
 import {HttpError} from '../http/http-error.js';
 
 const AVATAR_MAX_SIZE = 5 * 1024 * 1024;
 
-export const avatarDirectory = (): string => resolve('uploads', 'avatars');
+export const avatarDirectory = (uploadDirectory: string): string => resolve(uploadDirectory, 'avatars');
 
 export const requireMultipart: RequestHandler = (request, _response, next) => {
   if (!request.is('multipart/form-data')) {
@@ -21,9 +22,9 @@ export const requireMultipart: RequestHandler = (request, _response, next) => {
 const avatarUpload = multer({
   limits: {fileSize: AVATAR_MAX_SIZE, files: 1},
   fileFilter(_request, file, callback) {
-    const extension = extname(file.originalname).toLowerCase();
-    if ((extension === '.jpg' && file.mimetype === 'image/jpeg') ||
-      (extension === '.png' && file.mimetype === 'image/png')) {
+    const fileExtension = extname(file.originalname).toLowerCase();
+    if ((fileExtension === '.jpg' && file.mimetype === 'image/jpeg') ||
+      (fileExtension === '.png' && file.mimetype === 'image/png')) {
       callback(null, true);
       return;
     }
@@ -41,14 +42,18 @@ export const parseAvatar: RequestHandler = (request, response, next) => {
   });
 };
 
-export async function saveAvatar(file: Express.Multer.File): Promise<string> {
-  const filename = `${randomUUID()}${extname(file.originalname).toLowerCase()}`;
-  const directory = avatarDirectory();
+export async function saveAvatar(file: Express.Multer.File, uploadDirectory: string): Promise<string> {
+  const suffix = extension(file.mimetype);
+  if (!suffix) {
+    throw new HttpError(StatusCodes.UNSUPPORTED_MEDIA_TYPE, 'Unsupported avatar format.');
+  }
+  const filename = `${nanoid()}.${suffix}`;
+  const directory = avatarDirectory(uploadDirectory);
   await mkdir(directory, {recursive: true});
   await writeFile(join(directory, filename), file.buffer, {flag: 'wx'});
   return `avatars/${filename}`;
 }
 
-export async function deleteAvatar(avatar: string): Promise<void> {
-  await rm(join(avatarDirectory(), '..', avatar), {force: true});
+export async function deleteAvatar(avatar: string, uploadDirectory: string): Promise<void> {
+  await rm(join(resolve(uploadDirectory), avatar), {force: true});
 }

@@ -48,6 +48,14 @@ export class DefaultUserService implements UserService {
     return user ? toUserView(user) : null;
   }
 
+  public async updateAvatar(id: string, avatar: string): Promise<UserView | null> {
+    if (!isObjectIdOrHexString(id)) {
+      return null;
+    }
+    const user = await this.model.findByIdAndUpdate(id, {$set: {avatar}}, {new: true}).exec();
+    return user ? toUserView(user) : null;
+  }
+
   public async getFavoriteOfferIds(userId: string): Promise<string[]> {
     this.checkId(userId);
     const user = await this.model.findById(userId).select('+favoriteOfferIds').exec();

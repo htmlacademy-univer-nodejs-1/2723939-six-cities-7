@@ -65,7 +65,7 @@ export class Application {
   private registerMiddleware(): void {
     this.app.disable('x-powered-by');
     this.app.use(express.json());
-    this.app.use('/static/avatars', express.static(avatarDirectory(), {
+    this.app.use('/static/avatars', express.static(avatarDirectory(this.config.get('UPLOAD_DIRECTORY')), {
       setHeaders: (response) => response.setHeader('X-Content-Type-Options', 'nosniff')
     }));
     this.app.use('/static', express.static(fileURLToPath(new URL('../../markup/img', import.meta.url))));

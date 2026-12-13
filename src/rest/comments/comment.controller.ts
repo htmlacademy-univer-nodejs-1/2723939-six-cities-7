@@ -9,18 +9,22 @@ import {CommentRequestDto} from '../http/request-dtos.js';
 import {requestUser} from '../http/request-user.js';
 import {commentResponse} from '../http/response-objects.js';
 import {ValidateMiddleware} from '../http/validate.middleware.js';
+import {DocumentExistsMiddleware} from '../http/document-exists.middleware.js';
+import {OfferService} from '../../shared/modules/offer/offer-service.interface.js';
 
 @injectable()
 export class CommentController extends Controller {
   constructor(
     @inject(Component.CommentService) private readonly comments: CommentService,
-    @inject(Component.UserService) private readonly users: UserService
+    @inject(Component.UserService) private readonly users: UserService,
+    @inject(Component.OfferService) offers: OfferService
   ) {
     super('/offers/:offerId/comments');
     const id = new ObjectIdMiddleware('offerId');
-    this.register({method: 'get', path: '/', handler: this.index, middleware: [id]});
+    const exists = new DocumentExistsMiddleware(offers, 'offerId', 'Offer');
+    this.register({method: 'get', path: '/', handler: this.index, middleware: [id, exists]});
     this.register({method: 'post', path: '/', handler: this.create,
-      middleware: [id, new ValidateMiddleware(CommentRequestDto)]});
+      middleware: [id, new ValidateMiddleware(CommentRequestDto), exists]});
   }
 
   private async index(request: Request, response: Response): Promise<void> {

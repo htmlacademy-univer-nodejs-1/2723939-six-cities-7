@@ -110,7 +110,7 @@ function applicationFixture(port) {
   const messages = [];
   const connections = [];
   container.rebind(Component.Logger).toConstantValue({info: (message) => messages.push(message)});
-  const config = {PORT: port, DB_HOST: '::1', DB_PORT: 27018, DB_NAME: 'test'};
+  const config = {PORT: port, DB_HOST: '::1', DB_PORT: 27018, DB_NAME: 'test', UPLOAD_DIRECTORY: 'uploads'};
   container.rebind(Component.Config).toConstantValue({get: (key) => config[key]});
   container.rebind(Component.DatabaseClient).toConstantValue({
     connect: async (uri) => connections.push(uri),

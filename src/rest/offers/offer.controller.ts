@@ -10,6 +10,7 @@ import {OfferRequestDto} from '../http/request-dtos.js';
 import {ValidateMiddleware} from '../http/validate.middleware.js';
 import {requestUser} from '../http/request-user.js';
 import {UserService} from '../../shared/modules/user/user-service.interface.js';
+import {DocumentExistsMiddleware} from '../http/document-exists.middleware.js';
 import {offerDetailsResponse, offerResponse} from '../http/response-objects.js';
 import {offerId} from './offer-id.js';
 import {
@@ -27,10 +28,11 @@ export class OfferController extends Controller {
     this.register({method: 'post', path: '/', handler: this.create, middleware: [new ValidateMiddleware(OfferRequestDto)]});
     this.register({method: 'get', path: '/premium', handler: this.premium});
     const objectId = new ObjectIdMiddleware('offerId');
-    this.register({method: 'get', path: '/:offerId', handler: this.show, middleware: [objectId]});
+    const exists = new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer');
+    this.register({method: 'get', path: '/:offerId', handler: this.show, middleware: [objectId, exists]});
     this.register({method: 'patch', path: '/:offerId', handler: this.update,
-      middleware: [objectId, new ValidateMiddleware(OfferRequestDto, true)]});
-    this.register({method: 'delete', path: '/:offerId', handler: this.delete, middleware: [objectId]});
+      middleware: [objectId, new ValidateMiddleware(OfferRequestDto, true), exists]});
+    this.register({method: 'delete', path: '/:offerId', handler: this.delete, middleware: [objectId, exists]});
   }
 
   private async index(request: Request, response: Response): Promise<void> {

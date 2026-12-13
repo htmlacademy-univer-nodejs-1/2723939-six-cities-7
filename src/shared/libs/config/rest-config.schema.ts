@@ -39,6 +39,16 @@ export const restConfigSchema: convict.Schema<RestConfig> = {
     default: 'six_cities',
     env: 'DB_NAME'
   },
+  UPLOAD_DIRECTORY: {
+    doc: 'Directory for uploaded files.',
+    format: (value: unknown) => {
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new Error('must be a non-empty directory path');
+      }
+    },
+    default: 'uploads',
+    env: 'UPLOAD_DIRECTORY'
+  },
   SALT: {
     doc: 'Secret salt for hashing passwords.',
     format: (value: unknown) => {
