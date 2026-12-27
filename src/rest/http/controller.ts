@@ -30,15 +30,15 @@ export abstract class Controller implements HttpController {
     this.router[method](path, ...handlers, asyncHandler(handler.bind(this)));
   }
 
-  protected ok(response: Response, data: unknown): void {
+  protected static sendOk(response: Response, data: unknown): void {
     response.status(StatusCodes.OK).json(data);
   }
 
-  protected created(response: Response, data: unknown): void {
+  protected static sendCreated(response: Response, data: unknown): void {
     response.status(StatusCodes.CREATED).json(data);
   }
 
-  protected noContent(response: Response): void {
+  protected static sendNoContent(response: Response): void {
     response.status(StatusCodes.NO_CONTENT).end();
   }
 }

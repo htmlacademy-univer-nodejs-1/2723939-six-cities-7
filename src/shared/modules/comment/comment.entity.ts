@@ -10,7 +10,7 @@ export type CommentEntity = Omit<Comment, 'authorId' | 'offerId'> & {
 
 export type CommentDocument = HydratedDocument<CommentEntity>;
 
-export const commentSchema = new Schema<CommentEntity>({
+export const COMMENT_SCHEMA = new Schema<CommentEntity>({
   text: {type: String, required: true},
   rating: {type: Number, required: true},
   publicationDate: {type: Date, default: Date.now},
@@ -18,4 +18,4 @@ export const commentSchema = new Schema<CommentEntity>({
   offerId: {type: Schema.Types.ObjectId, ref: 'Offer', required: true}
 }, {collection: 'comments', timestamps: true});
 
-commentSchema.index({offerId: 1, publicationDate: -1, _id: -1});
+COMMENT_SCHEMA.index({offerId: 1, publicationDate: -1, _id: -1});

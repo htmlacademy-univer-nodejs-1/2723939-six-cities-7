@@ -1,4 +1,8 @@
 import {PipelineStage} from 'mongoose';
+import {OFFER_LIMITS} from '../../offer-limits.js';
+
+const ROUNDING_OFFSET = 0.5;
+const RATING_SCALE = OFFER_LIMITS.rating.scale;
 
 export function addRatingPipeline(rating: number): PipelineStage[] {
   return [
@@ -8,8 +12,8 @@ export function addRatingPipeline(rating: number): PipelineStage[] {
     }},
     {$set: {
       rating: {$divide: [{$floor: {$add: [
-        {$multiply: [{$divide: ['$ratingSum', '$commentsCount']}, 10]}, 0.5
-      ]}}, 10]}
+        {$multiply: [{$divide: ['$ratingSum', '$commentsCount']}, RATING_SCALE]}, ROUNDING_OFFSET
+      ]}}, RATING_SCALE]}
     }}
   ];
 }

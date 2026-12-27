@@ -22,7 +22,9 @@ async function bootstrap(): Promise<void> {
   await cliApplication.processCommand(process.argv.slice(2));
 }
 
-bootstrap().catch((error: unknown) => {
+try {
+  await bootstrap();
+} catch (error: unknown) {
   console.error(chalkStderr.red.bold('Ошибка: '), chalkStderr.red(error instanceof Error ? error.message : String(error)));
   process.exitCode = 1;
-});
+}

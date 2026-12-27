@@ -2,18 +2,26 @@ import convict from 'convict';
 import validatorFormats from 'convict-format-with-validator';
 import {RestConfig} from './rest-config.type.js';
 
+const PORT_LIMITS = {min: 1, max: 65535} as const;
+
+function validateRequiredText(value: unknown): void {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error('must be a non-empty string');
+  }
+}
+
 convict.addFormats(validatorFormats);
 convict.addFormat({
   name: 'required-port',
   coerce: (value: unknown) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
   validate: (value: unknown) => {
-    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 65535) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < PORT_LIMITS.min || value > PORT_LIMITS.max) {
       throw new Error('must be an integer between 1 and 65535');
     }
   }
 });
 
-export const restConfigSchema: convict.Schema<RestConfig> = {
+export const REST_CONFIG_SCHEMA: convict.Schema<RestConfig> = {
   PORT: {
     doc: 'Port for the REST API service.',
     format: 'required-port',
@@ -30,34 +38,32 @@ export const restConfigSchema: convict.Schema<RestConfig> = {
   DB_PORT: {
     doc: 'MongoDB server port.',
     format: 'required-port',
-    default: 27017,
+    default: null,
     env: 'DB_PORT'
   },
   DB_NAME: {
     doc: 'MongoDB database name.',
-    format: String,
-    default: 'six_cities',
+    format: validateRequiredText,
+    default: null,
     env: 'DB_NAME'
   },
   UPLOAD_DIRECTORY: {
     doc: 'Directory for uploaded files.',
-    format: (value: unknown) => {
-      if (typeof value !== 'string' || !value.trim()) {
-        throw new Error('must be a non-empty directory path');
-      }
-    },
-    default: 'uploads',
+    format: validateRequiredText,
+    default: null,
     env: 'UPLOAD_DIRECTORY'
   },
-  SALT: {
-    doc: 'Secret salt for hashing passwords.',
+  PUBLIC_URL: {
+    doc: 'Public HTTP(S) origin for static resources.',
     format: (value: unknown) => {
-      if (typeof value !== 'string' || !value.trim()) {
-        throw new Error('must be a non-empty string');
+      validateRequiredText(value);
+      const url = new URL(String(value));
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password
+        || url.pathname !== '/' || url.search || url.hash) {
+        throw new Error('must be an HTTP or HTTPS origin without credentials or a path');
       }
     },
     default: null,
-    env: 'SALT',
-    sensitive: true
+    env: 'PUBLIC_URL'
   }
 };

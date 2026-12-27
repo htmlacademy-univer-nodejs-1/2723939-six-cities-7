@@ -1,10 +1,11 @@
 import {Expose, plainToInstance, Type} from 'class-transformer';
-import {Request} from 'express';
 import {OfferDetails, OfferSummary} from '../../shared/modules/offer/offer-view.type.js';
 import {UserView} from '../../shared/modules/user/user-view.type.js';
 import {City, HousingType, Location} from '../../types/offer.type.js';
 import {UserType} from '../../types/user.type.js';
 import {CommentView} from '../../shared/modules/comment/comment-view.type.js';
+
+const RESPONSE_OPTIONS = {excludeExtraneousValues: true};
 
 export class UserResponse {
   @Expose() id!: string;
@@ -41,38 +42,37 @@ export class OfferDetailsResponse extends OfferResponse {
     author!: UserResponse;
 }
 
-const responseOptions = {excludeExtraneousValues: true};
-
-export function commentResponse(request: Request, comment: CommentView): object {
+export function getCommentResponse(baseUrl: string, comment: CommentView): object {
   return {
     id: comment.id,
     text: comment.text,
     rating: comment.rating,
     publicationDate: comment.publicationDate,
-    author: userResponse(request, comment.author)
+    author: getUserResponse(baseUrl, comment.author)
   };
 }
 
-function staticUrl(request: Request, value: string): string {
+function getStaticUrl(baseUrl: string, value: string): string {
   if (/^https?:\/\//i.test(value)) {
     return value;
   }
-  return `${request.protocol}://${request.get('host')}/static/${value.split('/').map(encodeURIComponent).join('/')}`;
+  const segments = value.split('/').map(encodeURIComponent).join('/');
+  return new URL(`/static/${segments}`, baseUrl).href;
 }
 
-export function userResponse(request: Request, user: UserView): UserResponse {
-  return plainToInstance(UserResponse, {...user, avatar: staticUrl(request, user.avatar)}, responseOptions);
+export function getUserResponse(baseUrl: string, user: UserView): UserResponse {
+  return plainToInstance(UserResponse, {...user, avatar: getStaticUrl(baseUrl, user.avatar)}, RESPONSE_OPTIONS);
 }
 
-export function offerResponse(request: Request, data: OfferSummary): OfferResponse {
-  return plainToInstance(OfferResponse, {...data, previewImage: staticUrl(request, data.previewImage)}, responseOptions);
+export function getOfferResponse(baseUrl: string, data: OfferSummary): OfferResponse {
+  return plainToInstance(OfferResponse, {...data, previewImage: getStaticUrl(baseUrl, data.previewImage)}, RESPONSE_OPTIONS);
 }
 
-export function offerDetailsResponse(request: Request, data: OfferDetails): OfferDetailsResponse {
+export function getOfferDetailsResponse(baseUrl: string, data: OfferDetails): OfferDetailsResponse {
   return plainToInstance(OfferDetailsResponse, {
     ...data,
-    previewImage: staticUrl(request, data.previewImage),
-    images: data.images.map((image) => staticUrl(request, image)),
-    author: userResponse(request, data.author)
-  }, responseOptions);
+    previewImage: getStaticUrl(baseUrl, data.previewImage),
+    images: data.images.map((image) => getStaticUrl(baseUrl, image)),
+    author: getUserResponse(baseUrl, data.author)
+  }, RESPONSE_OPTIONS);
 }

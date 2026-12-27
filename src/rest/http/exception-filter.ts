@@ -5,18 +5,21 @@ import {Logger} from '../../shared/libs/logger/logger.interface.js';
 import {ServiceError, ServiceErrorCode} from '../../shared/modules/service-error.js';
 import {HttpError} from './http-error.js';
 
-const serviceStatus: Record<ServiceErrorCode, number> = {
+const SERVICE_STATUS: Record<ServiceErrorCode, number> = {
   INVALID_ARGUMENT: StatusCodes.BAD_REQUEST,
   FORBIDDEN: StatusCodes.FORBIDDEN,
   NOT_FOUND: StatusCodes.NOT_FOUND
 };
 
-function requestError(error: unknown): HttpError | undefined {
+function getRequestError(error: unknown): HttpError | undefined {
+  if (error instanceof URIError) {
+    return new HttpError(StatusCodes.BAD_REQUEST, 'Invalid URL.');
+  }
   if (error instanceof HttpError) {
     return error;
   }
   if (error instanceof ServiceError) {
-    return new HttpError(serviceStatus[error.code], error.message);
+    return new HttpError(SERVICE_STATUS[error.code], error.message);
   }
   if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000) {
     return new HttpError(StatusCodes.CONFLICT, 'Email already registered.');
@@ -37,11 +40,11 @@ function requestError(error: unknown): HttpError | undefined {
 
 export function createExceptionFilter(logger: Logger): ErrorRequestHandler {
   return (error: unknown, request, response, next) => {
-    const expected = requestError(error);
+    const expected = getRequestError(error);
     if (expected) {
       logger.warn(`HTTP ${request.method} failed with status ${expected.status}.`);
     } else {
-      logger.error(`HTTP ${request.method} failed with status 500.`, error);
+      logger.error(`HTTP ${request.method} failed with status ${StatusCodes.INTERNAL_SERVER_ERROR}.`, error);
     }
     if (response.headersSent) {
       next(error);

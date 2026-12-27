@@ -1,18 +1,20 @@
 import {inject, injectable} from 'inversify';
-import {FilterQuery, isObjectIdOrHexString, Model, Types} from 'mongoose';
+import {ClientSession, FilterQuery, isObjectIdOrHexString, Model, Types} from 'mongoose';
 import {CityName} from '../../../types/offer.type.js';
 import {Component} from '../../types/component.enum.js';
 import {CommentEntity} from '../comment/comment.entity.js';
+import {requireId} from '../validate-id.js';
 import {ServiceError} from '../service-error.js';
 import {UserEntity} from '../user/user.entity.js';
 import {UserService} from '../user/user-service.interface.js';
 import {CreateOfferDto} from './dto/create-offer.dto.js';
 import {UpdateOfferDto} from './dto/update-offer.dto.js';
 import {OfferDocument, OfferEntity} from './offer.entity.js';
-import {OfferService} from './offer-service.interface.js';
+import {OfferService, OfferWriteOptions} from './offer-service.interface.js';
 import {OfferDetails, OfferSummary} from './offer-view.type.js';
 import {pickOfferFields, toOfferDetails, toOfferSummary} from './offer.mapper.js';
 import {addRatingPipeline} from './offer-statistics.js';
+import {OFFER_LIMITS} from '../../offer-limits.js';
 
 const SUMMARY_FIELDS = 'title price type publicationDate city previewImage isPremium rating commentsCount';
 const DEFAULT_OFFER_COUNT = 60;
@@ -27,14 +29,27 @@ export class DefaultOfferService implements OfferService {
     @inject(Component.UserService) private readonly userService: UserService
   ) {}
 
-  public async create(data: CreateOfferDto): Promise<OfferDetails> {
-    this.requireId(data.authorId);
-    const author = await this.userService.findById(data.authorId);
+  public async create(data: CreateOfferDto, initialRating = OFFER_LIMITS.rating.min,
+    options: OfferWriteOptions = {}): Promise<OfferDetails> {
+    requireId(data.authorId);
+    const {min, max, scale} = OFFER_LIMITS.rating;
+    if (initialRating < min || initialRating > max || !Number.isInteger(initialRating * scale)) {
+      throw new ServiceError('INVALID_ARGUMENT', 'Invalid initial rating.');
+    }
+    const author = await this.userService.findById(data.authorId, options.session);
     if (!author) {
       throw new ServiceError('NOT_FOUND', 'Offer author not found.');
     }
-    const offer = await this.model.create({...pickOfferFields(data), authorId: data.authorId});
+    const offer = new this.model({
+      ...pickOfferFields(data), authorId: data.authorId, rating: initialRating, initialRating,
+      importKey: options.importKey, importHash: options.importHash
+    });
+    await offer.save({session: options.session});
     return toOfferDetails(offer, author, false);
+  }
+
+  public async findImport(importKey: string, session: ClientSession): Promise<{importHash?: string} | null> {
+    return this.model.findOne({importKey}).select('importHash').session(session).lean().exec();
   }
 
   public async findById(id: string, userId?: string): Promise<OfferDetails | null> {
@@ -73,33 +88,45 @@ export class DefaultOfferService implements OfferService {
   }
 
   public async delete(id: string, authorId: string): Promise<void> {
-    await this.requireOwner(id, authorId);
-    const result = await this.model.deleteOne({_id: id, authorId}).exec();
-    if (!result.deletedCount) {
-      throw new ServiceError('NOT_FOUND', 'Offer not found.');
-    }
-    await this.comments.deleteMany({offerId: id}).exec();
-    await this.users.updateMany({}, {$pull: {favoriteOfferIds: new Types.ObjectId(id)}}).exec();
+    await this.model.db.transaction(async (session) => {
+      await this.requireOwner(id, authorId, session);
+      const result = await this.model.deleteOne({_id: id, authorId}, {session}).exec();
+      if (!result.deletedCount) {
+        throw new ServiceError('NOT_FOUND', 'Offer not found.');
+      }
+      await this.comments.deleteMany({offerId: id}, {session}).exec();
+      const offerId = new Types.ObjectId(id);
+      await this.users.updateMany({favoriteOfferIds: offerId}, {$pull: {favoriteOfferIds: offerId}}, {session}).exec();
+    });
   }
 
-  public async addCommentRating(offerId: string, rating: number): Promise<void> {
-    this.requireId(offerId);
-    const result = await this.model.updateOne({_id: offerId}, addRatingPipeline(rating)).exec();
+  public async addCommentRating(offerId: string, rating: number, session: ClientSession): Promise<void> {
+    requireId(offerId);
+    const result = await this.model.updateOne({_id: offerId}, addRatingPipeline(rating), {session}).exec();
     if (!result.matchedCount) {
       throw new ServiceError('NOT_FOUND', 'Offer not found.');
     }
   }
 
-  public async recalculateStatistics(offerId: string): Promise<void> {
-    this.requireId(offerId);
+  public async recalculateStatistics(offerId: string, session?: ClientSession): Promise<void> {
+    requireId(offerId);
+    if (!session) {
+      return this.model.db.transaction((transaction) => this.recalculateStatistics(offerId, transaction));
+    }
+    const offer = await this.model.findById(offerId).select('+initialRating rating commentsCount').session(session).exec();
+    if (!offer) {
+      throw new ServiceError('NOT_FOUND', 'Offer not found.');
+    }
     const [totals] = await this.comments.aggregate<{ratingSum: number; commentsCount: number}>([
       {$match: {offerId: new Types.ObjectId(offerId)}},
       {$group: {_id: null, ratingSum: {$sum: '$rating'}, commentsCount: {$sum: 1}}}
-    ]).exec();
+    ]).session(session).exec();
     const {ratingSum, commentsCount} = totals ?? {ratingSum: 0, commentsCount: 0};
-    const rating = commentsCount ? Math.round(ratingSum / commentsCount * 10) / 10 : 0;
+    const {min, scale} = OFFER_LIMITS.rating;
+    const initialRating = offer.initialRating ?? (offer.commentsCount ? min : Math.max(min, offer.rating));
+    const rating = commentsCount ? Math.round(ratingSum / commentsCount * scale) / scale : initialRating;
     const result = await this.model.updateOne({_id: offerId},
-      {$set: {ratingSum, commentsCount, rating}}).exec();
+      {$set: {ratingSum, commentsCount, rating, initialRating}}, {session}).exec();
     if (!result.matchedCount) {
       throw new ServiceError('NOT_FOUND', 'Offer not found.');
     }
@@ -118,11 +145,13 @@ export class DefaultOfferService implements OfferService {
   }
 
   private async getDetails(offer: OfferDocument, userId?: string): Promise<OfferDetails> {
-    const author = await this.userService.findById(offer.authorId.toString());
+    const [author, favorites] = await Promise.all([
+      this.userService.findById(offer.authorId.toString()),
+      this.getFavoriteIds(userId)
+    ]);
     if (!author) {
       throw new ServiceError('NOT_FOUND', 'Offer author not found.');
     }
-    const favorites = await this.getFavoriteIds(userId);
     return toOfferDetails(offer, author, favorites.includes(offer.id));
   }
 
@@ -130,21 +159,15 @@ export class DefaultOfferService implements OfferService {
     return userId === undefined ? [] : this.userService.getFavoriteOfferIds(userId);
   }
 
-  private async requireOwner(id: string, authorId: string): Promise<void> {
-    this.requireId(id);
-    this.requireId(authorId);
-    const offer = await this.model.findById(id).select('authorId').exec();
+  private async requireOwner(id: string, authorId: string, session?: ClientSession): Promise<void> {
+    requireId(id);
+    requireId(authorId);
+    const offer = await this.model.findById(id).select('authorId').session(session ?? null).exec();
     if (!offer) {
       throw new ServiceError('NOT_FOUND', 'Offer not found.');
     }
     if (!offer.authorId.equals(authorId)) {
       throw new ServiceError('FORBIDDEN', 'Only the author can change this offer.');
-    }
-  }
-
-  private requireId(id: string): void {
-    if (!isObjectIdOrHexString(id)) {
-      throw new ServiceError('INVALID_ARGUMENT', 'Invalid object identifier.');
     }
   }
 }

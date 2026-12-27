@@ -14,7 +14,10 @@ import {Component} from '../dist/shared/types/component.enum.js';
 const exec = promisify(execFile);
 const entrypoint = fileURLToPath(new URL('../dist/main.rest.js', import.meta.url));
 const containerUrl = new URL('../dist/rest/rest.container.js', import.meta.url).href;
-const validEnv = {PORT: '4310', DB_HOST: '127.0.0.1', SALT: 'test-secret-do-not-log'};
+const validEnv = {
+  PORT: '4310', DB_HOST: '127.0.0.1', DB_PORT: '27017', DB_NAME: 'six_cities',
+  UPLOAD_DIRECTORY: 'uploads', PUBLIC_URL: 'https://example.org'
+};
 
 async function createFixture(t, content) {
   const directory = await mkdtemp(join(tmpdir(), 'six-cities-infrastructure-'));
@@ -49,7 +52,6 @@ test('application loads .env, logs its port as JSON and keeps secrets out of log
   assert.equal(log.level, 30);
   assert.match(log.msg, /Application initialized\. Port: 4310\./);
   assert.equal(stderr, '');
-  assert.ok(!stdout.includes(validEnv.SALT));
   assert.ok(!stdout.includes(validEnv.DB_HOST));
   const overridden = await run(directory, {PORT: '4311'}, [], true);
   assert.match(JSON.parse(overridden.stdout).msg, /Port: 4311/);
@@ -74,19 +76,18 @@ test('each required variable must be present; failures use the logger and exit 1
       assert.equal(log.level, 50);
       assert.match(log.msg, /initialization failed/);
       assert.ok(log.err.message.includes(key));
-      assert.ok(!error.stdout.includes(validEnv.SALT));
       assert.ok(!error.stdout.includes('Application initialized.'));
       return true;
     });
   }
 });
 
-test('invalid ports, database addresses and blank salt are rejected', async (t) => {
+test('invalid ports, database addresses and invalid public origins are rejected', async (t) => {
   const directory = await createFixture(t);
   const invalid = [
     ...['', '0', '-1', '65536', '3.5', '3000abc', 'NaN', ' '].map((PORT) => ({PORT})),
     ...['', 'localhost', '999.1.2.3', 'mongodb://127.0.0.1'].map((DB_HOST) => ({DB_HOST})),
-    {SALT: ''}, {SALT: '   '}
+    {DB_PORT: '0'}, {DB_NAME: ' '}, {UPLOAD_DIRECTORY: ''}, {PUBLIC_URL: ''}, {PUBLIC_URL: 'ftp://example.org'}, {PUBLIC_URL: 'https://example.org/path'}
   ];
   for (const variables of invalid) {
     await assert.rejects(run(directory, {...validEnv, ...variables}), {code: 1});
@@ -110,7 +111,7 @@ function applicationFixture(port) {
   const messages = [];
   const connections = [];
   container.rebind(Component.Logger).toConstantValue({info: (message) => messages.push(message)});
-  const config = {PORT: port, DB_HOST: '::1', DB_PORT: 27018, DB_NAME: 'test', UPLOAD_DIRECTORY: 'uploads'};
+  const config = {PORT: port, DB_HOST: '::1', DB_PORT: 27018, DB_NAME: 'test', UPLOAD_DIRECTORY: 'uploads', PUBLIC_URL: 'https://example.org'};
   container.rebind(Component.Config).toConstantValue({get: (key) => config[key]});
   container.rebind(Component.DatabaseClient).toConstantValue({
     connect: async (uri) => connections.push(uri),
@@ -125,7 +126,7 @@ test('container injects replaceable dependencies and shares singleton instances'
   assert.equal(container.get(Component.Logger), container.get(Component.Logger));
   const server = await application.init();
   try {
-    assert.deepEqual(connections, ['mongodb://[::1]:27018/test']);
+    assert.deepEqual(connections, ['mongodb://[::1]:27018/test?directConnection=true']);
     assert.deepEqual(messages, [`Application initialized. Port: ${server.address().port}.`]);
   } finally {
     await application.stop();
@@ -138,6 +139,6 @@ test('an occupied HTTP port rejects startup and closes the database connection',
   await once(occupied, 'listening');
   const {application, connections, messages} = applicationFixture(occupied.address().port);
   await assert.rejects(application.init(), {code: 'EADDRINUSE'});
-  assert.deepEqual(connections, ['mongodb://[::1]:27018/test', 'disconnected']);
+  assert.deepEqual(connections, ['mongodb://[::1]:27018/test?directConnection=true', 'disconnected']);
   assert.deepEqual(messages, []);
 });

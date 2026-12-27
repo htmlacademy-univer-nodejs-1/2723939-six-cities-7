@@ -1,5 +1,7 @@
 import {UserResponse} from '../../../types/user.type.js';
-import {UserDocument} from './user.entity.js';
+import type {UserDocument} from './user.entity.js';
+
+export const DEFAULT_AVATAR = 'avatar.svg';
 
 export type UserView = UserResponse & {
   id: string;
@@ -13,7 +15,7 @@ export function toUserView(user: UserDocument): UserView {
     id: user.id,
     name: user.name,
     email: user.email,
-    avatar: user.avatar ?? 'avatar.svg',
+    avatar: user.avatar ?? DEFAULT_AVATAR,
     type: user.type,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt

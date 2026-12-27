@@ -1,12 +1,12 @@
+import {OFFER_LIMITS, USER_LIMITS} from './offer-limits.js';
+
 export const MOCK_TEXT_LENGTH = {
-  title: {min: 10, max: 100},
-  description: {min: 20, max: 1024},
-  authorName: {min: 1, max: 15},
+  title: OFFER_LIMITS.title,
+  description: OFFER_LIMITS.description,
+  authorName: USER_LIMITS.name,
   email: {min: 3, max: 254},
   imageUrl: {min: 1, max: 2048}
 } as const;
 
-export const MOCK_IMAGES_COUNT = 6;
-export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const TSV_CONTROL_CHARACTERS_PATTERN = /[\t\r\n]/;
 export const TSV_LIST_SEPARATOR = ';';

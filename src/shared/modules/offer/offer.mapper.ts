@@ -1,18 +1,16 @@
 import {OfferDocument} from './offer.entity.js';
 import {OfferDetails, OfferSummary} from './offer-view.type.js';
-import {CreateOfferDto} from './dto/create-offer.dto.js';
 import {UpdateOfferDto} from './dto/update-offer.dto.js';
 import {UserView} from '../user/user-view.type.js';
+import {OFFER_LIMITS} from '../../offer-limits.js';
 
-const editableFields = ['title', 'description', 'publicationDate', 'city', 'previewImage',
+const EDITABLE_FIELDS = ['title', 'description', 'publicationDate', 'city', 'previewImage',
   'images', 'isPremium', 'type', 'bedrooms', 'maxAdults', 'price', 'goods', 'location'] as const;
 
-export function pickOfferFields(data: CreateOfferDto): Omit<CreateOfferDto, 'authorId'>;
-export function pickOfferFields(data: UpdateOfferDto): UpdateOfferDto;
 export function pickOfferFields(data: UpdateOfferDto): UpdateOfferDto {
-  return Object.fromEntries(editableFields
-    .filter((field) => data[field] !== undefined)
-    .map((field) => [field, data[field]]));
+  return Object.fromEntries(EDITABLE_FIELDS.flatMap((field) =>
+    data[field] === undefined ? [] : [[field, data[field]]]
+  ));
 }
 
 export function toOfferSummary(offer: OfferDocument, isFavorite: boolean): OfferSummary {
@@ -21,7 +19,7 @@ export function toOfferSummary(offer: OfferDocument, isFavorite: boolean): Offer
     publicationDate: offer.publicationDate,
     city: {name: offer.city.name, latitude: offer.city.latitude, longitude: offer.city.longitude},
     previewImage: offer.previewImage, isPremium: offer.isPremium,
-    rating: offer.rating, commentsCount: offer.commentsCount
+    rating: Math.max(offer.rating, OFFER_LIMITS.rating.min), commentsCount: offer.commentsCount
   };
 }
 

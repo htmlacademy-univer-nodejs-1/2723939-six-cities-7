@@ -87,7 +87,7 @@ paths:
                   - field: email
                     message: Email должен быть уникальным.
         '415':
-          description: Неподдерживаемый тип запроса или формат аватара. Допустимы JPG и PNG.
+          description: Неподдерживаемый тип запроса, повреждённый аватар или превышение лимита 16 777 216 пикселей. Допустимы JPG и PNG.
           content:
             application/json:
               schema:
@@ -124,6 +124,8 @@ paths:
                 $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           description: Пользователь не найден.
           content:
@@ -131,7 +133,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '415':
-          description: Неподдерживаемый тип запроса или формат изображения.
+          description: Неподдерживаемый тип запроса, повреждённое изображение или превышение лимита 16 777 216 пикселей.
         '500':
           $ref: '#/components/responses/InternalServerError'
   /auth/login:
@@ -746,6 +748,8 @@ components:
     PublicationDate:
       type: string
       format: date-time
+      description: Полная дата и время с Z или явным смещением часового пояса.
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$'
       example: '2026-10-01T12:00:00.000Z'
     ImageUrl:
       type: string
@@ -766,14 +770,14 @@ components:
         - https://example.com/images/apartment-6.jpg
     OfferRating:
       type: number
-      minimum: 0
+      minimum: 1
       maximum: 5
       multipleOf: 0.1
       readOnly: true
       description: |
         Среднее всех оценок в комментариях, автоматически пересчитывается
         после добавления комментария и округляется до одного знака после запятой.
-        До первой оценки равно 0; при наличии оценок находится в диапазоне от 1 до 5.
+        До первого комментария используется начальный рейтинг 1 или рейтинг из TSV.
       example: 4.8
     Bedrooms:
       type: integer

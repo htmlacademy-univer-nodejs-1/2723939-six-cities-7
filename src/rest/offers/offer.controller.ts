@@ -10,9 +10,7 @@ import {OfferRequestDto} from '../http/request-dtos.js';
 import {ValidateMiddleware} from '../http/validate.middleware.js';
 import {AuthMiddleware} from '../auth/auth.middleware.js';
 import {SessionService} from '../auth/session.service.js';
-import {DocumentExistsMiddleware} from '../http/document-exists.middleware.js';
-import {offerDetailsResponse, offerResponse} from '../http/response-objects.js';
-import {offerId} from './offer-id.js';
+import {getOfferDetailsResponse, getOfferResponse} from '../http/response-objects.js';
 import {
   createOfferData, CreateOfferRequestDto, resolveCity, updateOfferData, UpdateOfferRequestDto
 } from './offer-request.dto.js';
@@ -26,62 +24,61 @@ export class OfferController extends Controller {
     super('/offers');
     const optional = new AuthMiddleware(sessions, false);
     const authorized = new AuthMiddleware(sessions);
-    this.register({method: 'get', path: '/', handler: this.index, middleware: [optional]});
+    this.register({method: 'get', path: '/', handler: this.list, middleware: [optional]});
     this.register({method: 'post', path: '/', handler: this.create,
       middleware: [authorized, new ValidateMiddleware(OfferRequestDto)]});
-    this.register({method: 'get', path: '/premium', handler: this.premium, middleware: [optional]});
+    this.register({method: 'get', path: '/premium', handler: this.listPremium, middleware: [optional]});
     const objectId = new ObjectIdMiddleware('offerId');
-    const exists = new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer');
-    this.register({method: 'get', path: '/:offerId', handler: this.show, middleware: [objectId, optional, exists]});
+    this.register({method: 'get', path: '/:offerId', handler: this.getDetails, middleware: [objectId, optional]});
     this.register({method: 'patch', path: '/:offerId', handler: this.update,
-      middleware: [objectId, authorized, new ValidateMiddleware(OfferRequestDto, true), exists]});
-    this.register({method: 'delete', path: '/:offerId', handler: this.delete, middleware: [objectId, authorized, exists]});
+      middleware: [authorized, objectId, new ValidateMiddleware(OfferRequestDto, true)]});
+    this.register({method: 'delete', path: '/:offerId', handler: this.remove, middleware: [authorized, objectId]});
   }
 
-  private async index(request: Request, response: Response): Promise<void> {
+  private async list(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user?.id;
     const limit = request.query.limit;
-    const count = typeof limit === 'string' ? Number(limit) : undefined;
-    if (limit !== undefined && count === undefined) {
+    if (limit !== undefined && (typeof limit !== 'string' || !/^\d+$/.test(limit))) {
       throw new HttpError(StatusCodes.BAD_REQUEST, 'Limit must be a positive integer.');
     }
+    const count = limit === undefined ? undefined : Number(limit);
     const offers = await this.offers.find(count, userId);
-    this.ok(response, offers.map((offer) => offerResponse(request, offer)));
+    Controller.sendOk(response, offers.map((offer) => getOfferResponse(response.locals.publicUrl, offer)));
   }
 
-  private async premium(request: Request, response: Response): Promise<void> {
+  private async listPremium(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user?.id;
     const city = resolveCity(request.query.city);
     const offers = await this.offers.findPremiumByCity(city.name, userId);
-    this.ok(response, offers.map((offer) => offerResponse(request, offer)));
+    Controller.sendOk(response, offers.map((offer) => getOfferResponse(response.locals.publicUrl, offer)));
   }
 
-  private async show(request: Request, response: Response): Promise<void> {
+  private async getDetails(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user?.id;
-    const offer = await this.offers.findById(offerId(request.params.offerId), userId);
+    const offer = await this.offers.findById(request.params.offerId, userId);
     if (!offer) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found.');
     }
-    this.ok(response, offerDetailsResponse(request, offer));
+    Controller.sendOk(response, getOfferDetailsResponse(response.locals.publicUrl, offer));
   }
 
   private async create(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user.id;
-    const data: CreateOfferRequestDto = request.body ?? {};
+    const data: CreateOfferRequestDto = request.body;
     const offer = await this.offers.create(createOfferData(data, userId));
-    this.created(response, offerDetailsResponse(request, offer));
+    Controller.sendCreated(response, getOfferDetailsResponse(response.locals.publicUrl, offer));
   }
 
   private async update(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user.id;
-    const data: UpdateOfferRequestDto = request.body ?? {};
-    const offer = await this.offers.update(offerId(request.params.offerId), userId, updateOfferData(data));
-    this.ok(response, offerDetailsResponse(request, offer));
+    const data: UpdateOfferRequestDto = request.body;
+    const offer = await this.offers.update(request.params.offerId, userId, updateOfferData(data));
+    Controller.sendOk(response, getOfferDetailsResponse(response.locals.publicUrl, offer));
   }
 
-  private async delete(request: Request, response: Response): Promise<void> {
+  private async remove(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user.id;
-    await this.offers.delete(offerId(request.params.offerId), userId);
-    this.noContent(response);
+    await this.offers.delete(request.params.offerId, userId);
+    Controller.sendNoContent(response);
   }
 }

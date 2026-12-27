@@ -15,14 +15,14 @@ export class RequestAuth {
   }
 
   public async required(request: Request): Promise<UserView> {
-    const user = await this.sessions.findUser(this.token(request));
+    const user = await this.sessions.findUser(RequestAuth.getToken(request));
     if (!user) {
       throw new HttpError(StatusCodes.UNAUTHORIZED, 'Invalid session.');
     }
     return user;
   }
 
-  public token(request: Request): string {
+  public static getToken(request: Request): string {
     const token = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? '')?.[1];
     if (!token) {
       throw new HttpError(StatusCodes.UNAUTHORIZED, 'A Bearer token is required.');

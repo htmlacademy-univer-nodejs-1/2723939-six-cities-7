@@ -9,9 +9,7 @@ import {SessionService} from '../auth/session.service.js';
 import {Controller} from '../http/controller.js';
 import {HttpError} from '../http/http-error.js';
 import {ObjectIdMiddleware} from '../http/object-id.middleware.js';
-import {DocumentExistsMiddleware} from '../http/document-exists.middleware.js';
-import {offerResponse} from '../http/response-objects.js';
-import {offerId} from './offer-id.js';
+import {getOfferResponse} from '../http/response-objects.js';
 
 @injectable()
 export class FavoriteController extends Controller {
@@ -22,33 +20,32 @@ export class FavoriteController extends Controller {
   ) {
     super('/favorites');
     const authorized = new AuthMiddleware(sessions);
-    this.register({method: 'get', path: '/', handler: this.index, middleware: [authorized]});
+    this.register({method: 'get', path: '/', handler: this.list, middleware: [authorized]});
     const objectId = new ObjectIdMiddleware('offerId');
-    const exists = new DocumentExistsMiddleware(this.offers, 'offerId', 'Offer');
-    this.register({method: 'put', path: '/:offerId', handler: this.add, middleware: [objectId, authorized, exists]});
-    this.register({method: 'delete', path: '/:offerId', handler: this.delete, middleware: [objectId, authorized, exists]});
+    this.register({method: 'put', path: '/:offerId', handler: this.add, middleware: [authorized, objectId]});
+    this.register({method: 'delete', path: '/:offerId', handler: this.remove, middleware: [authorized, objectId]});
   }
 
-  private async index(request: Request, response: Response): Promise<void> {
+  private async list(_request: Request, response: Response): Promise<void> {
     const userId = response.locals.user.id;
     const favorites = await this.offers.findFavorites(userId);
-    this.ok(response, favorites.map((offer) => offerResponse(request, offer)));
+    Controller.sendOk(response, favorites.map((offer) => getOfferResponse(response.locals.publicUrl, offer)));
   }
 
   private async add(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user.id;
-    const id = offerId(request.params.offerId);
+    const id = request.params.offerId;
     await this.users.addFavorite(userId, {offerId: id});
     const offer = await this.offers.findById(id, userId);
     if (!offer) {
       throw new HttpError(StatusCodes.NOT_FOUND, 'Offer not found.');
     }
-    this.ok(response, offerResponse(request, offer));
+    Controller.sendOk(response, getOfferResponse(response.locals.publicUrl, offer));
   }
 
-  private async delete(request: Request, response: Response): Promise<void> {
+  private async remove(request: Request, response: Response): Promise<void> {
     const userId = response.locals.user.id;
-    await this.users.removeFavorite(userId, {offerId: offerId(request.params.offerId)});
-    this.noContent(response);
+    await this.users.removeFavorite(userId, {offerId: request.params.offerId});
+    Controller.sendNoContent(response);
   }
 }

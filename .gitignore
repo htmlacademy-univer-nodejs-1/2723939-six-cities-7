@@ -14,3 +14,6 @@ AGENTS.md
 .env.*
 !.env.example
 /uploads/
+/mocks/*.tsv
+!/mocks/test-data.tsv
+/logs/

@@ -12,18 +12,14 @@ jobs:
     name: Check
     runs-on: ubuntu-latest
     steps:
+    - uses: actions/checkout@v4
+
     - name: Set up Node.js
-      uses: actions/setup-node@v1
+      uses: actions/setup-node@v4
       with:
-        node-version: '16'
+        node-version: '24'
 
-    - uses: actions/checkout@master
-      name: Checkout
-
-    - name: Install dependencies
+    - name: Check backend
       run: |
-        if [ -f 'package.json' ]; then npm install; else echo 'Skip. The file package.json does not exist'; fi
-
-    - name: Run checks
-      run: |
-        if [ -f 'package.json' ]; then npm run lint; else echo 'Skip. The file package.json does not exist'; fi
+        npm ci
+        npm run lint

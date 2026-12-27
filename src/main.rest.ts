@@ -18,8 +18,8 @@ async function bootstrap(): Promise<void> {
         process.exitCode = 1;
       }
     };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    process.once('SIGINT', () => stop());
+    process.once('SIGTERM', () => stop());
   } catch (error: unknown) {
     logger.error('Application initialization failed.', error);
     process.exitCode = 1;

@@ -1,8 +1,10 @@
 import {inject, injectable} from 'inversify';
-import {isObjectIdOrHexString, Model} from 'mongoose';
+import {ClientSession, Model} from 'mongoose';
+import {runTransaction} from '../../libs/database/transaction.js';
 import {Component} from '../../types/component.enum.js';
 import {OfferEntity} from '../offer/offer.entity.js';
 import {OfferService} from '../offer/offer-service.interface.js';
+import {requireId} from '../validate-id.js';
 import {ServiceError} from '../service-error.js';
 import {UserDocument, UserEntity} from '../user/user.entity.js';
 import {toUserView} from '../user/user-view.type.js';
@@ -23,22 +25,15 @@ export class DefaultCommentService implements CommentService {
   ) {}
 
   public async create(data: CreateCommentDto): Promise<CommentView> {
-    await this.requireOffer(data.offerId);
-    const author = await this.requireAuthor(data.authorId);
-    const comment = await this.model.create({
-      text: data.text,
-      rating: data.rating,
-      offerId: data.offerId,
-      authorId: data.authorId,
-      publicationDate: new Date()
+    const {text, rating, offerId, authorId} = data;
+    requireId(offerId);
+    return runTransaction(this.model.db, async (session) => {
+      const author = await this.requireAuthor(authorId, session);
+      const comment = new this.model({text, rating, offerId, authorId});
+      await comment.save({session});
+      await this.offerService.addCommentRating(offerId, rating, session);
+      return DefaultCommentService.toView(comment, author);
     });
-    try {
-      await this.offerService.addCommentRating(data.offerId, data.rating);
-    } catch (error) {
-      await this.model.deleteOne({_id: comment._id}).exec();
-      throw error;
-    }
-    return this.toView(comment, author);
   }
 
   public async findByOfferId(offerId: string): Promise<CommentView[]> {
@@ -48,40 +43,36 @@ export class DefaultCommentService implements CommentService {
       .limit(COMMENT_LIMIT)
       .populate<{authorId: UserDocument}>('authorId')
       .exec();
-    return comments.map((comment) => this.toView(comment, comment.authorId));
+    return comments.map((comment) => DefaultCommentService.toView(comment, comment.authorId));
   }
 
   public async deleteByOfferId(offerId: string): Promise<void> {
-    this.requireId(offerId);
-    await this.model.deleteMany({offerId}).exec();
-    if (await this.offers.exists({_id: offerId})) {
-      await this.offerService.recalculateStatistics(offerId);
-    }
+    requireId(offerId);
+    await this.model.db.transaction(async (session) => {
+      await this.model.deleteMany({offerId}, {session}).exec();
+      if (await this.offers.exists({_id: offerId}).session(session)) {
+        await this.offerService.recalculateStatistics(offerId, session);
+      }
+    });
   }
 
   private async requireOffer(offerId: string): Promise<void> {
-    this.requireId(offerId);
+    requireId(offerId);
     if (!await this.offers.exists({_id: offerId})) {
       throw new ServiceError('NOT_FOUND', 'Offer not found.');
     }
   }
 
-  private async requireAuthor(authorId: string): Promise<UserDocument> {
-    this.requireId(authorId);
-    const author = await this.users.findById(authorId).exec();
+  private async requireAuthor(authorId: string, session: ClientSession): Promise<UserDocument> {
+    requireId(authorId);
+    const author = await this.users.findById(authorId).session(session).exec();
     if (!author) {
       throw new ServiceError('NOT_FOUND', 'User not found.');
     }
     return author;
   }
 
-  private requireId(id: string): void {
-    if (!isObjectIdOrHexString(id)) {
-      throw new ServiceError('INVALID_ARGUMENT', 'Invalid document identifier.');
-    }
-  }
-
-  private toView(comment: Pick<CommentDocument, 'id' | 'text' | 'rating' | 'publicationDate'>,
+  private static toView(comment: Pick<CommentDocument, 'id' | 'text' | 'rating' | 'publicationDate'>,
     author: UserDocument): CommentView {
     return {
       id: comment.id,

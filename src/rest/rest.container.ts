@@ -7,7 +7,7 @@ import {Application} from './application.js';
 import {createContainer} from '../shared/container.js';
 import {Connection, Model} from 'mongoose';
 import {AuthController} from './auth/auth.controller.js';
-import {SessionEntity, sessionSchema} from './auth/session.entity.js';
+import {SessionEntity, SESSION_SCHEMA} from './auth/session.entity.js';
 import {SessionService} from './auth/session.service.js';
 import {FavoriteController} from './offers/favorite.controller.js';
 import {OfferController} from './offers/offer.controller.js';
@@ -18,7 +18,7 @@ export function createRestContainer(prettyLogs = false): Container {
   const container = createContainer(prettyLogs);
   container.bind<Config>(Component.Config).to(RestConfigService).inSingletonScope();
   container.bind<Model<SessionEntity>>(Component.SessionModel).toDynamicValue(({container: scope}) =>
-    scope.get<Connection>(Component.Connection).model<SessionEntity>('Session', sessionSchema)
+    scope.get<Connection>(Component.Connection).model<SessionEntity>('Session', SESSION_SCHEMA)
   ).inSingletonScope();
   container.bind(Component.SessionService).to(SessionService).inSingletonScope();
   container.bind(Component.AuthController).to(AuthController).inSingletonScope();

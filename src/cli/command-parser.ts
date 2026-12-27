@@ -12,11 +12,12 @@ export class CommandParser {
         }
         parsedCommand[argument] = [];
         currentCommand = argument;
-      } else if (currentCommand && argument) {
-        parsedCommand[currentCommand].push(argument);
-      } else {
+        continue;
+      }
+      if (!currentCommand || !argument) {
         throw new Error(`Unexpected argument: ${argument}. Use --help for usage.`);
       }
+      parsedCommand[currentCommand].push(argument);
     }
 
     return parsedCommand;

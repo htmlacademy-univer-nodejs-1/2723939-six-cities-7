@@ -1,4 +1,4 @@
-export interface Command{
-    getName(): string;
-    execute(...parameters: string[]): void | Promise<void>;
+export interface Command {
+  readonly name: string;
+  execute(...parameters: string[]): void | Promise<void>;
 }

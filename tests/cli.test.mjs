@@ -27,6 +27,18 @@ async function temporary(t) {
   return directory;
 }
 
+test('CLI shows help by default and reads the package version', async () => {
+  const help = await runCLI();
+  assert.equal(help.stdout, (await runCLI('--help')).stdout);
+  for (const command of ['--help', '--version', '--import', '--generate']) {
+    assert.ok(help.stdout.includes(command));
+  }
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal((await runCLI('--version')).stdout.trim(), manifest.version);
+  await assert.rejects(runCLI('--help', '--version'), {code: 1});
+  await assert.rejects(runCLI('--unknown'), {code: 1});
+});
+
 test('generated offers survive TSV round-trip and meet the required ranges', () => {
   validateMockData(offers);
   const generator = new OfferGenerator(offers);
@@ -42,6 +54,38 @@ test('generated offers survive TSV round-trip and meet the required ranges', () 
     assert.ok(offer.goods.length >= 1 && new Set(offer.goods).size === offer.goods.length);
     assert.equal(offer.commentsCount, 0);
     assert.equal(offer.isFavorite, false);
+  }
+});
+
+test('TSV validation rejects invalid fields before import', () => {
+  const offer = new OfferGenerator(offers).generate();
+  for (const changes of [
+    {title: 'Short'}, {description: ' '.repeat(20)}, {price: 99}, {price: 100001},
+    {bedrooms: 9}, {maxAdults: 1.5}, {rating: 0}, {rating: 5.1}, {rating: 3.55},
+    {images: offer.images.slice(1)}, {previewImage: 'invalid'}, {goods: ['Fridge', 'Fridge']},
+    {author: {...offer.author, email: 'invalid'}}, {location: {latitude: 91, longitude: 0}},
+    {location: {latitude: 0, longitude: -181}}, {commentsCount: -1}, {commentsCount: 7}, {isFavorite: true}, {goods: ['Unknown']},
+    {images: [...offer.images, offer.images[0]]}
+  ]) {
+    assert.throws(() => parseOffer(serializeOffer({...offer, ...changes})), /Invalid/);
+  }
+});
+
+test('TSV uses Unicode character lengths and requires a timezone', () => {
+  const offer = new OfferGenerator(offers).generate();
+  for (const [name, title, valid] of [
+    ['😀'.repeat(15), '😀'.repeat(10), true], ['😀'.repeat(16), '😀'.repeat(10), false],
+    ['Иван', '😀'.repeat(9), false], ['Иван', 'Квартира в центре', true]
+  ]) {
+    const line = serializeOffer({...offer, title, author: {...offer.author, name}});
+    if (valid) {
+      assert.equal(parseOffer(line).author.name, name);
+    } else {
+      assert.throws(() => parseOffer(line), /Invalid/);
+    }
+  }
+  for (const value of ['2025-01-01', '2025-01-01T12:00:00', '2025-02-30T12:00:00Z']) {
+    assert.throws(() => parseOffer(serializeOffer(offer).replace(offer.publicationDate.toISOString(), value)), /PublicationDate/);
   }
 });
 
@@ -86,8 +130,11 @@ test('CLI generates from HTTP and validates generation parameters', async (t) =>
   const generated = await runCLI('--generate', '20', filename, `${address}/offers`);
   assert.match(generated.stdout, /Создано предложений: 20/);
   assert.equal((await readFile(filename, 'utf8')).trimEnd().split('\n').length, 21);
+  const single = join(directory, 'one.tsv');
+  await runCLI('--generate', '1', single, `${address}/offers`);
+  assert.equal((await readFile(single, 'utf8')).trimEnd().split('\n').length, 2);
   const original = await readFile(filename, 'utf8');
-  for (const count of ['0', '-1', '1.5', 'NaN', '9007199254740992']) {
+  for (const count of ['0', '-1', '1.5', '1e2', 'NaN', '9007199254740992']) {
     await assert.rejects(runCLI('--generate', count, filename, `${address}/offers`), {code: 1});
   }
   await assert.rejects(runCLI('--generate', '1', filename, `${address}/invalid`), {code: 1});
@@ -104,9 +151,9 @@ test('file errors and malformed rows report failure with the line number', async
   let disconnected = false;
   const saved = [];
   const importer = new ImportCommand(
-    {connect: async () => {}, disconnect: async () => { disconnected = true; }},
+    {connect: async () => {}, transaction: (work) => work(), disconnect: async () => { disconnected = true; }},
     {findByEmail: async () => ({id: 'author-id'})},
-    {create: async (offer) => saved.push(offer)},
+    {findImport: async () => null, create: async (offer) => saved.push(offer)},
     {info: () => {}}
   );
   await assert.rejects(importer.execute(filename, 'mongodb://127.0.0.1/test'), (error) => {
