@@ -16,7 +16,7 @@ import {pickOfferFields, toOfferDetails, toOfferSummary} from './offer.mapper.js
 import {addRatingPipeline} from './offer-statistics.js';
 import {OFFER_LIMITS} from '../../offer-limits.js';
 
-const SUMMARY_FIELDS = 'title price type publicationDate city previewImage isPremium rating commentsCount';
+const SUMMARY_FIELDS = 'title price type publicationDate city location previewImage isPremium rating commentsCount';
 const DEFAULT_OFFER_COUNT = 60;
 const PREMIUM_OFFER_COUNT = 3;
 

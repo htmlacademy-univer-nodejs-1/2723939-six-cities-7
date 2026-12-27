@@ -163,7 +163,7 @@ test('offer lists use their limits, publication order and public summaries', asy
   assert.equal((await offers.find(100)).length, 66);
   assert.equal(defaults[0].title, 'A newer premium apartment in Hamburg');
   assert.equal(defaults[1].title, 'Apartment number 64');
-  for (const field of ['description', 'images', 'author', 'authorId', 'location', 'ratingSum']) {
+  for (const field of ['description', 'images', 'author', 'authorId', 'ratingSum']) {
     assert.equal(defaults[0][field], undefined, `Unexpected summary field: ${field}`);
   }
   assert.equal(defaults[0].isFavorite, false);

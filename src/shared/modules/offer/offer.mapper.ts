@@ -18,6 +18,7 @@ export function toOfferSummary(offer: OfferDocument, isFavorite: boolean): Offer
     id: offer.id, title: offer.title, price: offer.price, type: offer.type, isFavorite,
     publicationDate: offer.publicationDate,
     city: {name: offer.city.name, latitude: offer.city.latitude, longitude: offer.city.longitude},
+    location: {latitude: offer.location.latitude, longitude: offer.location.longitude},
     previewImage: offer.previewImage, isPremium: offer.isPremium,
     rating: Math.max(offer.rating, OFFER_LIMITS.rating.min), commentsCount: offer.commentsCount
   };
@@ -28,7 +29,7 @@ export function toOfferDetails(offer: OfferDocument, author: UserView, isFavorit
     ...toOfferSummary(offer, isFavorite), description: offer.description,
     images: [...offer.images], bedrooms: offer.bedrooms, maxAdults: offer.maxAdults,
     goods: [...offer.goods],
-    location: {latitude: offer.location.latitude, longitude: offer.location.longitude}, author,
+    author,
     createdAt: offer.createdAt, updatedAt: offer.updatedAt
   };
 }

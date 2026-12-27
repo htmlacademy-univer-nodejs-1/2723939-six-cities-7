@@ -239,7 +239,7 @@ test('offer routes map DTOs and use the authenticated owner', async (t) => {
   const path = `/offers/${created.id}`;
   const list = await expectJson(await call('/offers?limit=1'), 200);
   assert.deepEqual(Object.keys(list[0]).sort(), [
-    'city', 'commentsCount', 'id', 'isFavorite', 'isPremium', 'previewImage', 'price', 'publicationDate', 'rating', 'title', 'type'
+    'city', 'commentsCount', 'id', 'isFavorite', 'isPremium', 'location', 'previewImage', 'price', 'publicationDate', 'rating', 'title', 'type'
   ]);
   assert.deepEqual(await expectJson(await call('/offers/premium?city=Paris'), 200), list);
   assert.deepEqual(await expectJson(await call(path), 200), created);

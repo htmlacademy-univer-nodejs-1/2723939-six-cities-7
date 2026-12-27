@@ -23,3 +23,13 @@ jobs:
       run: |
         npm ci
         npm run lint
+
+    - name: Check frontend
+      working-directory: frontend
+      env:
+        CI: 'true'
+      run: |
+        npm ci --legacy-peer-deps
+        npm run lint
+        npm test -- --runInBand
+        npm run build

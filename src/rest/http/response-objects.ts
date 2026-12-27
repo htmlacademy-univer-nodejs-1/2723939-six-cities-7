@@ -22,6 +22,7 @@ export class OfferResponse {
   @Expose() type!: HousingType;
   @Expose() publicationDate!: Date;
   @Expose() city!: City;
+  @Expose() location!: Location;
   @Expose() previewImage!: string;
   @Expose() isFavorite!: boolean;
   @Expose() isPremium!: boolean;
@@ -35,7 +36,6 @@ export class OfferDetailsResponse extends OfferResponse {
   @Expose() bedrooms!: number;
   @Expose() maxAdults!: number;
   @Expose() goods!: string[];
-  @Expose() location!: Location;
 
   @Expose()
   @Type(() => UserResponse)

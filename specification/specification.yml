@@ -854,7 +854,7 @@ components:
           minProperties: 1
     OfferSummary:
       type: object
-      description: Краткое представление по пункту 5.4.6 ТЗ с идентификатором предложения.
+      description: Краткое представление по пункту 5.4.6 ТЗ с идентификатором и координатами жилья для карты.
       required:
         - id
         - price
@@ -863,6 +863,7 @@ components:
         - isFavorite
         - publicationDate
         - city
+        - location
         - previewImage
         - isPremium
         - rating
@@ -884,6 +885,8 @@ components:
           $ref: '#/components/schemas/PublicationDate'
         city:
           $ref: '#/components/schemas/City'
+        location:
+          $ref: '#/components/schemas/Location'
         previewImage:
           $ref: '#/components/schemas/ImageUrl'
         isPremium:
@@ -901,7 +904,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/OfferSummary'
         - type: object
-          required: [description, images, bedrooms, maxAdults, goods, author, location]
+          required: [description, images, bedrooms, maxAdults, goods, author]
           properties:
             description:
               $ref: '#/components/schemas/OfferDescription'
@@ -915,8 +918,6 @@ components:
               $ref: '#/components/schemas/Goods'
             author:
               $ref: '#/components/schemas/User'
-            location:
-              $ref: '#/components/schemas/Location'
     OfferList:
       type: array
       items:
